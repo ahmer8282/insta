@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Quote Studio</title>
+  
+  <link rel="manifest" href="manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#09090b">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&family=Montserrat:wght@800;900&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #09090b;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    header {
+      width: 100%;
+      max-width: 380px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      background: linear-gradient(90deg, #fff, #a1a1aa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .preview-container {
+      width: 100%;
+      max-width: 380px;
+      aspect-ratio: 9 / 16;
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.1);
+      background: #000;
+    }
+
+    #post-canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .controls {
+      width: 100%;
+      max-width: 380px;
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      background: #18181b;
+      color: #fff;
+      border: 1px solid #27272a;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    button:active {
+      transform: scale(0.98);
+      background: #27272a;
+    }
+
+    button.primary {
+      background: #ffffff;
+      color: #000000;
+      border: none;
+      font-weight: 700;
+    }
+
+    .input-field {
+      width: 100%;
+      background: #18181b;
+      border: 1px solid #27272a;
+      border-radius: 12px;
+      padding: 10px;
+      color: #fff;
+      font-size: 0.85rem;
+      resize: none;
+      outline: none;
+    }
+
+    .status-badge {
+      font-size: 0.75rem;
+      color: #a1a1aa;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Quote Studio</h1>
+    <span id="status" class="status-badge">🌐 Live API Sync</span>
+  </header>
+
+  <div class="preview-container">
+    <canvas id="post-canvas" width="1080" height="1920"></canvas>
+  </div>
+
+  <div class="controls">
+    <textarea id="custom-text" class="input-field" rows="4" placeholder="Enter custom quote..."></textarea>
+    
+    <div class="btn-group">
+      <button id="btn-next" onclick="fetchLiveQuote()">🌐 Web Quote</button>
+      <button id="btn-bg" onclick="fetchNewBackground()">🔥 HD Image</button>
+    </div>
+
+    <button class="primary" onclick="downloadImage()">📥 Save Image</button>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    const canvas = document.getElementById('post-canvas');
+    const ctx = canvas.getContext('2d');
+    const customInput = document.getElementById('custom-text');
+    const statusDisplay = document.getElementById('status');
+
+    let currentQuote = [
+      { text: "YOU LEARN WHO YOUR PARTNER IS", color: "white" },
+      { text: "AFTER A BREAKUP.", color: "accent" },
+      { text: "YOU LEARN WHO YOUR SIBLINGS ARE", color: "white" },
+      { text: "AFTER AN INHERITANCE.", color: "accent" },
+      { text: "YOU LEARN WHO YOUR CHILDREN ARE", color: "white" },
+      { text: "WHEN YOU GROW OLD.", color: "accent" },
+      { text: "AND YOU LEARN WHO YOUR REAL FRIENDS ARE", color: "white" },
+      { text: "WHEN YOU HAVE NOTHING LEFT.", color: "accent" }
+    ];
+
+    let bgImageObj = new Image();
+    bgImageObj.crossOrigin = "anonymous";
+
+    const HIGH_QUALITY_BGS = [
+      "https://images.unsplash.com/photo-1509114397022-ed747cca3f65?auto=format&fit=crop&w=1080&q=80",
+      "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1080&q=80",
+      "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1080&q=80",
+      "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1080&q=80",
+      "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=1080&q=80",
+      "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1080&q=80",
+      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1080&q=80"
+    ];
+
+    bgImageObj.src = HIGH_QUALITY_BGS[0];
+    bgImageObj.onload = () => renderCanvas();
+
+    function renderCanvas() {
+      // 1. Draw HD Background
+      ctx.drawImage(bgImageObj, 0, 0, canvas.width, canvas.height);
+
+      // 2. High Contrast Gradient Vignette Overlay
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, 'rgba(0, 0, 0, 0.82)');
+      gradient.addColorStop(0.5, 'rgba(0, 0, 0, 0.65)');
+      gradient.addColorStop(1, 'rgba(0, 0, 0, 0.88)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 3. Render Custom Typography Layout
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const totalLines = currentQuote.length;
+      const lineHeight = 85;
+      const startY = (canvas.height / 2) - ((totalLines * lineHeight) / 2);
+
+      currentQuote.forEach((line, index) => {
+        const yPos = startY + (index * lineHeight);
+
+        if (line.color === "accent") {
+          ctx.font = '900 58px "Oswald", "Montserrat", sans-serif';
+          ctx.fillStyle = '#E5A93C'; // Premium Amber Gold
+        } else {
+          ctx.font = '900 62px "Montserrat", sans-serif';
+          ctx.fillStyle = '#FFFFFF';
+        }
+
+        ctx.shadowColor = 'rgba(0,0,0,0.95)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 4;
+
+        ctx.fillText(line.text, canvas.width / 2, yPos, canvas.width - 120);
+      });
+    }
+
+    function parseTextToLines(quoteText) {
+      const words = quoteText.toUpperCase().split(" ");
+      let lines = [];
+      let temp = "";
+
+      for (let i = 0; i < words.length; i++) {
+        temp += words[i] + " ";
+        if (temp.length > 22 || i === words.length - 1) {
+          lines.push(temp.trim());
+          temp = "";
+        }
+      }
+
+      return lines.map((l, idx) => ({
+        text: l,
+        color: idx % 2 === 1 ? 'accent' : 'white'
+      }));
+    }
+
+    async function fetchLiveQuote() {
+      statusDisplay.innerText = "⏳ Fetching web quote...";
+      try {
+        const res = await fetch('https://api.allorigins.win/get?url=' + encodeURIComponent('https://zenquotes.io/api/random'));
+        const data = JSON.parse(await res.json());
+        const rawQuote = data[0].q;
+
+        currentQuote = parseTextToLines(rawQuote);
+        updateInputText();
+        renderCanvas();
+        statusDisplay.innerText = "✨ Live Web Quote";
+      } catch (err) {
+        statusDisplay.innerText = "⚠️ API Limit (Using Offline)";
+        const fallbackQuotes = [
+          "YOU ARE ONE DECISION AWAY FROM A COMPLETELY DIFFERENT LIFE.",
+          "DON'T TALK. JUST ACT. DON'T SAY. JUST SHOW. DON'T PROMISE. JUST PROVE.",
+          "SILENCE IS THE BEST ANSWER TO SOMEONE WHO DOES NOT VALUE YOUR WORDS."
+        ];
+        const randomFB = fallbackQuotes[Math.floor(Math.random() * fallbackQuotes.length)];
+        currentQuote = parseTextToLines(randomFB);
+        updateInputText();
+        renderCanvas();
+      }
+    }
+
+    function fetchNewBackground() {
+      statusDisplay.innerText = "⏳ Loading HD image...";
+      const randomImg = HIGH_QUALITY_BGS[Math.floor(Math.random() * HIGH_QUALITY_BGS.length)] + `?sig=${Date.now()}`;
+      bgImageObj.src = randomImg;
+      bgImageObj.onload = () => {
+        renderCanvas();
+        statusDisplay.innerText = "🖼️ HD Image Ready";
+      };
+    }
+
+    function updateInputText() {
+      customInput.value = currentQuote.map(l => l.text).join('\n');
+    }
+
+    customInput.addEventListener('input', (e) => {
+      const rawLines = e.target.value.split('\n').filter(l => l.trim() !== '');
+      if (rawLines.length > 0) {
+        currentQuote = rawLines.map((line, idx) => ({
+          text: line.toUpperCase(),
+          color: idx % 2 === 1 ? 'accent' : 'white'
+        }));
+        renderCanvas();
+      }
+    });
+
+    function downloadImage() {
+      const link = document.createElement('a');
+      link.download = `quote-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+
+    updateInputText();
+  </script>
+</body>
+</html>
